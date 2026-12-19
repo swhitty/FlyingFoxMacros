@@ -54,26 +54,36 @@ The annotations are implemented via [SE-0389 Attached Macros](https://github.com
 The macro synthesises conformance to `HTTPHandler` delegating handling to the first matching route. Expanding the example above to the following:
 
 ```swift
+nonisolated private static let __httpHandlerRoutes: [HTTPRoute] = [
+  HTTPRoute("/ping"),
+  HTTPRoute("/pong"),
+  HTTPRoute("POST /account")
+]
+
 func handleRequest(_ request: HTTPRequest) async throws -> HTTPResponse {
-  if await HTTPRoute("/ping") ~= request {
-    ping()
-    return HTTPResponse(statusCode: .ok, headers: [:])
+  if await Self.__httpHandlerRoutes[0] ~= request {
+    self.ping()
+    return HTTPResponse(statusCode: .ok, headers: [:] as HTTPHeaders)
   }
-  if await HTTPRoute("/pong") ~= request {
-    return getPong(request)
+  if let __response1 = try await RoutedHTTPHandler.handleMatchedRequest(request, to: Self.__httpHandlerRoutes[1], handler: { request in
+    return self.getPong(request)
+  }) {
+    return __response1
   }
-  if await HTTPRoute("POST /account") ~= request {
-    let body = try await JSONDecoder().decode(AccountRequest.self, from: request.bodyData)
-    let ret = createAccount(body: body)
+  if await Self.__httpHandlerRoutes[2] ~= request {
+    let __body = try await JSONDecoder().decode(AccountRequest.self, from: request.bodyData)
+    let __value = self.createAccount(body: __body)
     return try HTTPResponse(
       statusCode: .ok,
-      headers: [.contentType: "application/json"],
-      body: JSONEncoder().encode(ret)
+      headers: [.contentType: "application/json"] as HTTPHeaders,
+      body: JSONEncoder().encode(__value)
     )
   }
   throw HTTPUnhandledError()
 }
 ```
+
+Routes are parsed once. A handler that is generic, nested in a generic type or declared in an extension can't have static stored properties, so it parses its routes for each request.
 
 `@HTTPRoute` annotations can specify specific properties of the returned `HTTPResponse`:
 
@@ -96,9 +106,54 @@ The original `HTTPRequest` can be optionally passed to the method:
 func createAccount(request: HTTPRequest, body: AccountRequest) -> AccountResponse
 ```
 
-`JSONEncoder` / `JSONDecoder` instances can be passed for specific JSON coding strategies:
+## Route Parameters
+
+A parameter named after a `:name` in the route is passed its value, converted to the parameter's type. The type must conform to [`HTTPRouteParameterValue`](https://github.com/swhitty/FlyingFox#route-parameters), as `String`, `Int`, `Double`, `Bool` and `RawRepresentable` enums can:
 
 ```swift
-@JSONRoute("GET /account", encoder: JSONEncoder())
-func getAccount() -> AccountResponse
+@JSONRoute("GET /account/:id")
+func getAccount(_ id: Int) async throws -> AccountResponse
+
+@HTTPRoute("/items/:id?colour=:colour")
+func getItem(id: Int, colour: Colour) -> HTTPResponse
 ```
+
+A value that can't be converted throws `HTTPRouteParameterInvalid`. A parameter with no `:name` in its route doesn't compile:
+
+```swift
+@JSONRoute("GET /account")
+func getAccount(_ id: Int) -> AccountResponse  // error: missing route parameter ':id'
+```
+
+`@JSONRoute` decodes one other parameter from the body:
+
+```swift
+@JSONRoute("PUT /account/:id")
+func updateAccount(_ id: Int, body: AccountRequest) -> AccountResponse
+```
+
+`HTTPRequest.routeParameters` has the values as strings, for a function that takes the `HTTPRequest`.
+
+Any `TopLevelEncoder` / `TopLevelDecoder` that encodes to and decodes from `Data` can be passed, such as `JSONEncoder` with specific coding strategies. By default `JSONEncoder()` and `JSONDecoder()` are used:
+
+```swift
+@JSONRoute("POST /account", encoder: .sharedJSON, decoder: .sharedJSON)
+func createAccount(body: AccountRequest) -> AccountResponse
+
+extension TopLevelEncoder where Self == JSONEncoder {
+  static var sharedJSON: JSONEncoder {
+    let encoder = JSONEncoder()
+    encoder.keyEncodingStrategy = .convertToSnakeCase
+    return encoder
+  }
+}
+```
+
+A type that is both can be passed once with `coding:`:
+
+```swift
+@JSONRoute("POST /account", coding: .snakeCase)
+func createAccount(body: AccountRequest) -> AccountResponse
+```
+
+`TopLevelEncoder` and `TopLevelDecoder` are Combine's protocols on Apple platforms. Elsewhere FlyingFoxMacros declares them, with `JSONEncoder`, `JSONDecoder`, `PropertyListEncoder` and `PropertyListDecoder` conforming. [SE-0569](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0569-move-toplevelencoder-and-topleveldecoder-to-the-stdlib.md) moves them to the standard library.

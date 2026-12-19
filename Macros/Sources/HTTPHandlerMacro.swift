@@ -40,13 +40,24 @@ public macro HTTPRoute(
 ) = #externalMacro(module: "Plugins", type: "HTTPRouteMacro")
 
 @attached(peer)
-public macro JSONRoute(
+public macro JSONRoute<Encoder: TopLevelEncoder, Decoder: TopLevelDecoder>(
     _ route: StringLiteralType,
     statusCode: HTTPStatusCode = .ok,
     headers: HTTPHeaders = [.contentType: "application/json"],
-    encoder: JSONEncoder = JSONEncoder(),
-    decoder: JSONDecoder = JSONDecoder()
+    encoder: Encoder = JSONEncoder(),
+    decoder: Decoder = JSONDecoder()
 ) = #externalMacro(module: "Plugins", type: "JSONRouteMacro")
+    where Encoder.Output == Data, Decoder.Input == Data
+
+/// A route whose body is decoded, and whose returned value is encoded, by one coder.
+@attached(peer)
+public macro JSONRoute<Coder: TopLevelEncoder & TopLevelDecoder>(
+    _ route: StringLiteralType,
+    statusCode: HTTPStatusCode = .ok,
+    headers: HTTPHeaders = [.contentType: "application/json"],
+    coding: Coder
+) = #externalMacro(module: "Plugins", type: "JSONRouteMacro")
+    where Coder.Output == Data, Coder.Input == Data
 
 @attached(member, names: named(performAction), named(Action), named(handleRequest), named(__httpHandlerRoutes))
 @attached(extension, conformances: HTTPHandler, Sendable)

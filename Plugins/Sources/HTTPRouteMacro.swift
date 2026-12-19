@@ -57,17 +57,7 @@ public struct HTTPRouteMacro: PeerMacro {
             )
         }
 
-        guard funcDecl.parameters.isEmpty ||
-                (funcDecl.parameters[0].type.isHTTPRequest && funcDecl.parameters.count == 1) else {
-            throw CustomError.message(
-                "@HTTPRoute requires an function with argument `HTTPRequest`"
-            )
-        }
-
-        if routeAtt.expression(name: "encoder") != nil &&
-                (funcDecl.returnType.isHTTPResponse || funcDecl.returnType.isVoid) {
-
-        }
+        funcDecl.diagnoseParameters(attribute: routeAtt, allowsBody: false, in: context)
 
         if funcDecl.returnType.isHTTPResponse &&
            routeAtt.expression(name: "statusCode") != nil {

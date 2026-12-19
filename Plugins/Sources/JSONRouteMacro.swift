@@ -52,23 +52,9 @@ public struct JSONRouteMacro: PeerMacro {
         let funcDecl = FunctionDecl.make(from: funcSyntax)
         let routeAtt = funcDecl.attribute(name: "JSONRoute")!
 
-        switch funcDecl.parameters.count {
-        case 2:
-            guard funcDecl.parameters[0].type.isHTTPRequest else {
-                throw CustomError.message(
-                    "@JSONRoute requires the first parameter is HTTPRequest"
-                )
-            }
-        case 1, 0:
-            ()
-        default:
-            throw CustomError.message(
-                "@JSONRoute requires a function that accepts 1 paramerter"
-            )
-        }
+        let roles = funcDecl.diagnoseParameters(attribute: routeAtt, allowsBody: true, in: context)
 
-        if routeAtt.expression(name: "decoder") != nil &&
-           !funcDecl.parameters.contains(where: { !$0.type.isHTTPRequest }) {
+        if routeAtt.expression(name: "decoder") != nil && !roles.contains(.body) {
             context.diagnoseWarning(for: node, "decoder is unused")
         }
 
