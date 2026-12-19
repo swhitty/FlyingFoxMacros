@@ -1,4 +1,4 @@
-// swift-tools-version:6.1
+// swift-tools-version:6.2
 
 import PackageDescription
 import CompilerPluginSupport
@@ -6,7 +6,7 @@ import CompilerPluginSupport
 let package = Package(
     name: "FlyingFoxMacros",
     platforms: [
-        .macOS(.v10_15), .iOS(.v13), .tvOS(.v13)
+        .macOS(.v10_15), .iOS(.v13), .tvOS(.v13), .watchOS(.v8)
     ],
     products: [
         .library(
@@ -15,8 +15,8 @@ let package = Package(
         ),
     ],
     dependencies: [
-        .package(url: "https://github.com/swhitty/FlyingFox.git", branch: "main"),
-        .package(url: "https://github.com/swiftlang/swift-syntax", "510.0.0"..<"605.0.0")
+        .package(url: "https://github.com/swhitty/FlyingFox.git", from: "0.29.0"),
+        .package(url: "https://github.com/swiftlang/swift-syntax", "510.0.0"..<"606.0.0")
     ],
     targets: [
         .target(
@@ -52,8 +52,13 @@ extension Array where Element == SwiftSetting {
 
     static var upcomingFeatures: [SwiftSetting] {
         [
+            .swiftLanguageMode(.v6),
+            .defaultIsolation(nil),
             .enableUpcomingFeature("ExistentialAny"),
-            .enableExperimentalFeature("StrictConcurrency")
+            .enableUpcomingFeature("ImmutableWeakCaptures"),
+            .enableUpcomingFeature("InferIsolatedConformances"),
+            .enableUpcomingFeature("MemberImportVisibility"),
+            .enableUpcomingFeature("NonisolatedNonsendingByDefault")
         ]
     }
 }

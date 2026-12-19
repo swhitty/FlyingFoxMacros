@@ -36,14 +36,14 @@ import Foundation
 public macro HTTPRoute(
     _ route: StringLiteralType,
     statusCode: HTTPStatusCode = .ok,
-    headers: [HTTPHeader: String] = [:]
+    headers: HTTPHeaders = [:]
 ) = #externalMacro(module: "Plugins", type: "HTTPRouteMacro")
 
 @attached(peer)
 public macro JSONRoute(
     _ route: StringLiteralType,
     statusCode: HTTPStatusCode = .ok,
-    headers: [HTTPHeader: String] = [.contentType: "application/json"],
+    headers: HTTPHeaders = [.contentType: "application/json"],
     encoder: JSONEncoder = JSONEncoder(),
     decoder: JSONDecoder = JSONDecoder()
 ) = #externalMacro(module: "Plugins", type: "JSONRouteMacro")

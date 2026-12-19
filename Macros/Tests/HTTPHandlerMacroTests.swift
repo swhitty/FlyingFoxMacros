@@ -53,7 +53,16 @@ struct HTTPHandlerMacroTests {
             try await handler.handleRequest(.make(path: "/teapot")).statusCode == .teapot
         )
         #expect(
+            try await handler.handleRequest(.make(path: "/headers")).headers[.contentType] == "text/plain"
+        )
+        #expect(
             try await handler.handleRequest(.make(path: "/fish")).jsonDictionaryBody == ["name": "Pickles"]
+        )
+        #expect(
+            try await handler.handleRequest(.make(path: "/fish")).headers[.contentType] == "application/json"
+        )
+        #expect(
+            try await handler.handleRequest(.make(path: "/salmon")).headers[.contentType] == "application/vnd.fish+json"
         )
         #expect(
             try await handler.handleRequest(.make(path: "/chips")).jsonDictionaryBody == ["name": "🍟"]
@@ -92,9 +101,17 @@ private struct MacroHandler {
     @HTTPRoute("/teapot", statusCode: .teapot)
     func getTeapot() throws { }
 
+    @HTTPRoute("/headers", headers: [.contentType: "text/plain"])
+    func getHeaders() { }
+
     @JSONRoute("/fish")
     func getFish() -> Fish {
         Fish(name: "Pickles")
+    }
+
+    @JSONRoute("/salmon", headers: [.contentType: "application/vnd.fish+json"])
+    func getSalmon() -> Fish {
+        Fish(name: "Salmon")
     }
 
     @JSONRoute("/chips")
