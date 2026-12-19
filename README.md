@@ -134,9 +134,26 @@ func updateAccount(_ id: Int, body: AccountRequest) -> AccountResponse
 
 `HTTPRequest.routeParameters` has the values as strings, for a function that takes the `HTTPRequest`.
 
-`JSONEncoder` / `JSONDecoder` instances can be passed for specific JSON coding strategies:
+Any `TopLevelEncoder` / `TopLevelDecoder` that encodes to and decodes from `Data` can be passed, such as `JSONEncoder` with specific coding strategies. By default `JSONEncoder()` and `JSONDecoder()` are used:
 
 ```swift
-@JSONRoute("GET /account", encoder: JSONEncoder())
-func getAccount() -> AccountResponse
+@JSONRoute("POST /account", encoder: .sharedJSON, decoder: .sharedJSON)
+func createAccount(body: AccountRequest) -> AccountResponse
+
+extension TopLevelEncoder where Self == JSONEncoder {
+  static var sharedJSON: JSONEncoder {
+    let encoder = JSONEncoder()
+    encoder.keyEncodingStrategy = .convertToSnakeCase
+    return encoder
+  }
+}
 ```
+
+A type that is both can be passed once with `coding:`:
+
+```swift
+@JSONRoute("POST /account", coding: .snakeCase)
+func createAccount(body: AccountRequest) -> AccountResponse
+```
+
+`TopLevelEncoder` and `TopLevelDecoder` are Combine's protocols on Apple platforms. Elsewhere FlyingFoxMacros declares them, with `JSONEncoder`, `JSONDecoder`, `PropertyListEncoder` and `PropertyListDecoder` conforming. [SE-0569](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0569-move-toplevelencoder-and-topleveldecoder-to-the-stdlib.md) moves them to the standard library.

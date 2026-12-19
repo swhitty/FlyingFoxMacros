@@ -58,8 +58,10 @@ public enum HTTPHandlerMacro: MemberMacro {
                 headers: routeAtt.expression(name: "headers")?.expression ?? defaultHeaders,
                 funcDecl: funcDecl,
                 isJSON: isJSON,
-                encoder: routeAtt.expression(name: "encoder")?.expression ?? "JSONEncoder()",
-                decoder: routeAtt.expression(name: "decoder")?.expression ?? "JSONDecoder()"
+                encoder: routeAtt.expression(name: "encoder").map { "with: \($0.expression)" }
+                    ?? routeAtt.expression(name: "coding").map { "coding: \($0.expression)" },
+                decoder: routeAtt.expression(name: "decoder").map { "with: \($0.expression)" }
+                    ?? routeAtt.expression(name: "coding").map { "coding: \($0.expression)" }
             )
         }
 
@@ -132,8 +134,10 @@ private extension HTTPHandlerMacro {
         var headers: String
         var funcDecl: FunctionDecl
         var isJSON: Bool
-        var encoder: String
-        var decoder: String
+        /// The argument that passes the route's encoder, if it has one, such as `with: .sharedJSON`.
+        var encoder: String?
+        /// The argument that passes the route's decoder, if it has one, such as `coding: .sharedJSON`.
+        var decoder: String?
         var idx: Int = 0
         var isCached: Bool = false
 
@@ -189,7 +193,7 @@ private extension HTTPHandlerMacro {
             }
             for (parameter, role) in parameters where role == .body {
                 lines.append("""
-                let \(parameter.variableName) = try await \(decoder).decode(\(parameter.type).self, from: request.bodyData)
+                let \(parameter.variableName) = try await _HTTPHandlerMacroSupport.decode(\(parameter.type).self, from: request\(decoder.map { ", \($0)" } ?? ""))
                 """)
             }
 
@@ -205,7 +209,7 @@ private extension HTTPHandlerMacro {
                 return try HTTPResponse(
                     statusCode: \(statusCode),
                     headers: \(headers) as HTTPHeaders,
-                    body: \(encoder).encode(__value)
+                    body: _HTTPHandlerMacroSupport.encode(__value\(encoder.map { ", \($0)" } ?? ""))
                 )
                 """)
             }
