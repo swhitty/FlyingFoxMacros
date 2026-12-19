@@ -147,74 +147,72 @@ private extension HTTPHandlerMacro {
             isCached ? "Self.\(Self.cacheName)[\(idx)]" : routeInitSyntax
         }
 
+        var roles: [FunctionDecl.Parameter.Role] {
+            funcDecl.parameterRoles(
+                route: RouteParameters(route: route),
+                attribute: isJSON ? "JSONRoute" : "HTTPRoute",
+                allowsBody: isJSON
+            ).roles
+        }
+
         var routeSyntax: String {
-            if isJSON {
-                jsonRouteSyntax
-            } else {
-                httpRouteSyntax
-            }
-        }
-
-        var responseVar: String {
-            "response\(idx)"
-        }
-
-        var httpRouteSyntax: String {
-            if funcDecl.returnType.isVoid {
-                """
-                let \(responseVar) = try await RoutedHTTPHandler.handleMatchedRequest(request, to: \(routeExpression)) { _ in
-                    \(funcCallSyntax)
-                    return HTTPResponse(statusCode: \(statusCode), headers: \(headers) as HTTPHeaders)
-                }
-                if let \(responseVar) {
-                    return \(responseVar)
+            let statements = bodyStatements.joined(separator: "\n")
+            if roles.contains(.request) {
+                // sets the request's routeParameters while the function runs
+                return """
+                if let __response\(idx) = try await RoutedHTTPHandler.handleMatchedRequest(request, to: \(routeExpression), handler: { request in
+                \(statements)
+                }) {
+                return __response\(idx)
                 }
                 """
             } else {
-                """
-                let \(responseVar) = try await RoutedHTTPHandler.handleMatchedRequest(request, to: \(routeExpression)) { _ in
-                    return \(funcCallSyntax)
-                }
-                if let \(responseVar) {
-                    return \(responseVar)
-                }
-                """
-            }
-        }
-
-        var jsonBodyDecodeSyntax: String {
-            guard let bodyParam = funcDecl.parameters.first(where: { !$0.type.isHTTPRequest }) else {
-                return ""
-            }
-            return """
-            let body = try await \(decoder).decode(\(bodyParam.type).self, from: request.bodyData)
-            """
-        }
-
-        var jsonRouteSyntax: String {
-            if funcDecl.returnType.isVoid {
-                """
+                return """
                 if await \(routeExpression) ~= request {
-                \(jsonBodyDecodeSyntax)\(funcCallSyntax)
-                return HTTPResponse(statusCode: \(statusCode), headers: \(headers) as HTTPHeaders)
+                \(statements)
                 }
                 """
+            }
+        }
+
+        var bodyStatements: [String] {
+            var lines = [String]()
+            let parameters = zip(funcDecl.parameters, roles)
+
+            if roles.contains(.routeParameter) {
+                lines.append("let __parameters = \(routeExpression).extractParameters(from: request)")
+            }
+            for (parameter, role) in parameters where role == .routeParameter {
+                lines.append("""
+                let \(parameter.variableName) = try _HTTPHandlerMacroSupport.routeParameter("\(parameter.name)", of: \(parameter.type).self, in: __parameters)
+                """)
+            }
+            for (parameter, role) in parameters where role == .body {
+                lines.append("""
+                let \(parameter.variableName) = try await \(decoder).decode(\(parameter.type).self, from: request.bodyData)
+                """)
+            }
+
+            let call = funcCallSyntax(parameters.map { $0 })
+            if funcDecl.returnType.isVoid {
+                lines.append(call)
+                lines.append("return HTTPResponse(statusCode: \(statusCode), headers: \(headers) as HTTPHeaders)")
+            } else if funcDecl.returnType.isHTTPResponse || !isJSON {
+                lines.append("return \(call)")
             } else {
-                """
-                if await \(routeExpression) ~= request {
-                \(jsonBodyDecodeSyntax)
-                let ret = \(funcCallSyntax)
+                lines.append("let __value = \(call)")
+                lines.append("""
                 return try HTTPResponse(
                     statusCode: \(statusCode),
                     headers: \(headers) as HTTPHeaders,
-                    body: \(encoder).encode(ret)
+                    body: \(encoder).encode(__value)
                 )
-                }
-                """
+                """)
             }
+            return lines
         }
 
-        var funcCallSyntax: String {
+        func funcCallSyntax(_ parameters: [(FunctionDecl.Parameter, FunctionDecl.Parameter.Role)]) -> String {
             var call = ""
             if funcDecl.effects.contains(.throws) {
                 call += "try "
@@ -222,11 +220,13 @@ private extension HTTPHandlerMacro {
             if funcDecl.effects.contains(.async) {
                 call += "await "
             }
-            call += funcDecl.name + "("
-            call += funcDecl.parameters
-                .map(\.funcCallSyntax)
+            call += "self." + funcDecl.name + "("
+            call += parameters
+                .map { parameter, role in
+                    let value = role == .request ? "request" : parameter.variableName
+                    return [parameter.label, value].compactMap { $0 }.joined(separator: ": ")
+                }
                 .joined(separator: ", ")
-
             call += ")"
             return call
         }
@@ -245,11 +245,9 @@ private extension Syntax {
 
 extension FunctionDecl.Parameter {
 
-    var funcCallSyntax: String {
-        let variable = type.isHTTPRequest ? "request" : "body"
-        return [label, variable]
-            .compactMap { $0 }
-            .joined(separator: ": ")
+    /// The local that holds the parameter's value in the generated handler.
+    var variableName: String {
+        "__" + name
     }
 }
 

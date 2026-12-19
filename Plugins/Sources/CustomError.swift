@@ -49,6 +49,14 @@ struct SimpleDiagnostic: DiagnosticMessage {
     var diagnosticID: MessageID
     var severity: DiagnosticSeverity
 
+    static func error(_ message: String) -> Self {
+        SimpleDiagnostic(
+            message: message,
+            diagnosticID: .init(domain: "Macro", id: message),
+            severity: .error
+        )
+    }
+
     static func warning(_ message: String) -> Self {
         SimpleDiagnostic(
             message: message,
@@ -59,6 +67,15 @@ struct SimpleDiagnostic: DiagnosticMessage {
 }
 
 extension MacroExpansionContext {
+
+    func diagnoseError(for node: some SyntaxProtocol, _ message: String) {
+        diagnose(
+          Diagnostic(
+            node: node,
+            message: SimpleDiagnostic.error(message)
+          )
+        )
+    }
 
     func diagnoseWarning(for node: some SyntaxProtocol, _ message: String) {
         diagnose(

@@ -36,6 +36,15 @@ let package = Package(
             path: "Macros/Tests",
             swiftSettings: .upcomingFeatures
         ),
+        .testTarget(
+            name: "PluginsTests",
+            dependencies: [
+                "Plugins",
+                .product(name: "SwiftSyntaxMacrosGenericTestSupport", package: "swift-syntax")
+            ],
+            path: "Plugins/Tests",
+            swiftSettings: .upcomingFeatures
+        ),
         .macro(
             name: "Plugins",
             dependencies: [

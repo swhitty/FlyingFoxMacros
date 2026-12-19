@@ -42,6 +42,7 @@ struct FunctionDecl {
         var label: String?
         var name: String
         var type: String
+        var syntax: Syntax?
     }
 
     struct Attribute {
@@ -102,12 +103,12 @@ extension FunctionDecl {
         decl.parameters = syntax.signature
             .parameterClause
             .parameters
-            .compactMap { param in
-                guard let typeID = param.type.as(IdentifierTypeSyntax.self) else { return nil }
-                return FunctionDecl.Parameter(
+            .map { param in
+                FunctionDecl.Parameter(
                     label: param.firstName.text == "_" ? nil : param.firstName.text,
                     name: param.secondName?.text ?? param.firstName.text,
-                    type: typeID.name.text
+                    type: param.type.trimmedDescription,
+                    syntax: Syntax(param)
                 )
             }
 
