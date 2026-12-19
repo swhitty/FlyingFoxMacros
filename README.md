@@ -61,16 +61,17 @@ nonisolated private static let __httpHandlerRoutes: [HTTPRoute] = [
 ]
 
 func handleRequest(_ request: HTTPRequest) async throws -> HTTPResponse {
-  if await Self.__httpHandlerRoutes[0] ~= request {
+  let __matcher = HTTPRouteMatcher(request)
+  if await __matcher.matches(Self.__httpHandlerRoutes[0]) {
     self.ping()
     return HTTPResponse(statusCode: .ok, headers: [:] as HTTPHeaders)
   }
-  if let __response1 = try await RoutedHTTPHandler.handleMatchedRequest(request, to: Self.__httpHandlerRoutes[1], handler: { request in
+  if let __response1 = try await RoutedHTTPHandler.handleMatchedRequest(__matcher, to: Self.__httpHandlerRoutes[1], handler: { request in
     return self.getPong(request)
   }) {
     return __response1
   }
-  if await Self.__httpHandlerRoutes[2] ~= request {
+  if await __matcher.matches(Self.__httpHandlerRoutes[2]) {
     let __body = try await JSONDecoder().decode(AccountRequest.self, from: request.bodyData)
     let __value = self.createAccount(body: __body)
     return try HTTPResponse(
@@ -83,7 +84,7 @@ func handleRequest(_ request: HTTPRequest) async throws -> HTTPResponse {
 }
 ```
 
-Routes are parsed once. A handler that is generic, nested in a generic type or declared in an extension can't have static stored properties, so it parses its routes for each request.
+Routes are parsed once, and the request's path is split once. A handler that is generic, nested in a generic type or declared in an extension can't have static stored properties, so it parses its routes for each request.
 
 `@HTTPRoute` annotations can specify specific properties of the returned `HTTPResponse`:
 
@@ -91,6 +92,26 @@ Routes are parsed once. A handler that is generic, nested in a generic type or d
 @HTTPRoute("/refresh", statusCode: .teapot, headers: [.eTag: "t3a"])
 func refresh()
 ```
+
+## Handler Properties
+
+`@HTTPRoute` can also annotate a property, or a `static` property, whose `HTTPHandler` handles the route's requests:
+
+```swift
+@HTTPHandler
+struct MyHandler {
+
+  @HTTPRoute("GET /images/*")
+  let images = DirectoryHTTPHandler(root: imagesURL, serverPath: "images")
+
+  @HTTPRoute("/logo")
+  static let logo = FileHTTPHandler(path: logoURL, contentType: "image/png")
+}
+```
+
+The handler can read `request.routeParameters`. When it throws `HTTPUnhandledError`, the next matching route handles the request, as in `RoutedHTTPHandler`.
+
+## JSON Routes
 
 `@JSONRoute` annotations can be added to functions that accept `Codable` types. `JSONDecoder` decodes the body that is passed to the method, the returned object is encoded to the response body using `JSONEncoder`:
 
@@ -133,6 +154,8 @@ func updateAccount(_ id: Int, body: AccountRequest) -> AccountResponse
 ```
 
 `HTTPRequest.routeParameters` has the values as strings, for a function that takes the `HTTPRequest`.
+
+## Encoders and Decoders
 
 Any `TopLevelEncoder` / `TopLevelDecoder` that encodes to and decodes from `Data` can be passed, such as `JSONEncoder` with specific coding strategies. By default `JSONEncoder()` and `JSONDecoder()` are used:
 

@@ -43,9 +43,13 @@ public struct HTTPRouteMacro: PeerMacro {
         in context: Context
     ) throws -> [DeclSyntax] {
 
-        // Only func can be a route
+        if let variable = declaration.as(VariableDeclSyntax.self) {
+            try diagnoseProperty(variable, node: node, in: context)
+            return []
+        }
+
         guard let funcSyntax = declaration.as(FunctionDeclSyntax.self) else {
-            throw CustomError.message("@HTTPRoute can only be attacehd to functions")
+            throw CustomError.message("@HTTPRoute can only be attached to functions and properties")
         }
 
         let funcDecl = FunctionDecl.make(from: funcSyntax)
@@ -66,5 +70,20 @@ public struct HTTPRouteMacro: PeerMacro {
 
         // Does nothing, used only to decorate functions with data
         return []
+    }
+
+    /// A property's value handles the request, so it makes the response itself.
+    private static func diagnoseProperty(
+        _ variable: VariableDeclSyntax,
+        node: AttributeSyntax,
+        in context: some MacroExpansionContext
+    ) throws {
+        guard let property = PropertyDecl.make(from: variable) else {
+            throw CustomError.message("@HTTPRoute can only be attached to a property with one name")
+        }
+        let routeAtt = property.attribute(name: "HTTPRoute")
+        for name in ["statusCode", "headers"] where routeAtt?.expression(name: name) != nil {
+            context.diagnoseWarning(for: node, "\(name) is unused for an HTTPHandler property")
+        }
     }
 }
