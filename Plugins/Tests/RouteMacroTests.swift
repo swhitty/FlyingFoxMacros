@@ -31,6 +31,7 @@
 
 
 @testable import Plugins
+import SwiftDiagnostics
 import SwiftSyntaxMacroExpansion
 import SwiftSyntaxMacros
 import SwiftSyntaxMacrosGenericTestSupport
@@ -132,6 +133,66 @@ struct RouteMacroTests {
             """,
             diagnostics: [
                 DiagnosticSpec(message: "@HTTPRoute accepts only one HTTPRequest parameter", line: 2, column: 32)
+            ]
+        )
+    }
+
+    @Test
+    func handlerProperty() {
+        assertRoute(
+            """
+            @HTTPRoute("/images/*")
+            static let images = DirectoryHTTPHandler(root: root)
+            """,
+            diagnostics: []
+        )
+    }
+
+    @Test
+    func handlerPropertyIgnoresResponseOptions() {
+        assertRoute(
+            """
+            @HTTPRoute("/images/*", statusCode: .ok, headers: [:])
+            let images = DirectoryHTTPHandler(root: root)
+            """,
+            diagnostics: [
+                DiagnosticSpec(message: "statusCode is unused for an HTTPHandler property", line: 1, column: 1, severity: .warning),
+                DiagnosticSpec(message: "headers is unused for an HTTPHandler property", line: 1, column: 1, severity: .warning)
+            ]
+        )
+    }
+
+    @Test
+    func handlerPropertyNeedsOneName() {
+        assertRoute(
+            """
+            @HTTPRoute("/images/*")
+            let a = Handler(), b = Handler()
+            """,
+            diagnostics: [
+                DiagnosticSpec(message: "peer macro can only be applied to a single variable", line: 1, column: 1)
+            ]
+        )
+        assertRoute(
+            """
+            @HTTPRoute("/images/*")
+            let (a, b) = (Handler(), Handler())
+            """,
+            diagnostics: [
+                DiagnosticSpec(message: "@HTTPRoute can only be attached to a property with one name", line: 1, column: 1)
+            ]
+        )
+    }
+
+    @Test
+    func jsonRouteProperty() {
+        assertRoute(
+            """
+            @JSONRoute("/images/*")
+            let images = Handler()
+            """,
+            diagnostics: [
+                DiagnosticSpec(message: "@JSONRoute can only be attached to functions", line: 1, column: 1)
             ]
         )
     }
