@@ -1,6 +1,6 @@
 [![Build](https://github.com/swhitty/FlyingFoxMacros/actions/workflows/build.yml/badge.svg)](https://github.com/swhitty/FlyingFoxMacros/actions/workflows/build.yml)
 [![Platforms](https://img.shields.io/badge/platforms-iOS%20|%20macOS%20|%20tvOS%20|%20watchOS%20|%20Linux%20|%20Windows-lightgray.svg)](https://github.com/swhitty/FlyingFoxMacros/blob/main/Package.swift)
-[![Swift 6.0](https://img.shields.io/badge/swift-6.1%20–%206.2-red.svg?style=flat)](https://developer.apple.com/swift)
+[![Swift 6.2](https://img.shields.io/badge/swift-6.2%20–%206.4-red.svg?style=flat)](https://developer.apple.com/swift)
 [![Twitter](https://img.shields.io/badge/twitter-@simonwhitty-blue.svg)](http://twitter.com/simonwhitty)
 
 # FlyingFoxMacros
@@ -11,12 +11,12 @@ Macros for [FlyingFox](https://github.com/swhitty/FlyingFox) allowing handlers t
 
 FlyingFoxMacros can be installed by using Swift Package Manager.
 
-**Note:** FlyingFoxMacros requires Swift 6.1 on Xcode 16.4+. It runs on iOS 13+, tvOS 13+, watchOS 8+, macOS 10.15+ and Linux. Windows 10 support is experimental.
+**Note:** FlyingFoxMacros requires Swift 6.2 on Xcode 26+. It runs on iOS 13+, tvOS 13+, watchOS 8+, macOS 10.15+ and Linux. Windows 10 support is experimental.
 
 To install using Swift Package Manager, add this to the `dependencies:` section in your Package.swift file:
 
 ```swift
-.package(url: "https://github.com/swhitty/FlyingFox.git", .upToNextMajor(from: "0.25.0")),
+.package(url: "https://github.com/swhitty/FlyingFox.git", .upToNextMajor(from: "0.29.0")),
 .package(url: "https://github.com/swhitty/FlyingFoxMacros.git", .upToNextMajor(from: "0.2.0"))
 ```
 

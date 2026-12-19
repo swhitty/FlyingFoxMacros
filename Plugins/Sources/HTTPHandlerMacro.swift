@@ -126,7 +126,7 @@ private extension HTTPHandlerMacro {
                 """
                 let \(responseVar) = try await RoutedHTTPHandler.handleMatchedRequest(request, to: HTTPRoute("\(route)")) { _ in
                     \(funcCallSyntax)
-                    return HTTPResponse(statusCode: \(statusCode), headers: \(headers))
+                    return HTTPResponse(statusCode: \(statusCode), headers: \(headers) as HTTPHeaders)
                 }
                 if let \(responseVar) {
                     return \(responseVar)
@@ -158,7 +158,7 @@ private extension HTTPHandlerMacro {
                 """
                 if await HTTPRoute("\(route)") ~= request {
                 \(jsonBodyDecodeSyntax)\(funcCallSyntax)
-                return HTTPResponse(statusCode: \(statusCode), headers: \(headers))
+                return HTTPResponse(statusCode: \(statusCode), headers: \(headers) as HTTPHeaders)
                 }
                 """
             } else {
@@ -168,7 +168,7 @@ private extension HTTPHandlerMacro {
                 let ret = \(funcCallSyntax)
                 return try HTTPResponse(
                     statusCode: \(statusCode),
-                    headers: \(headers),
+                    headers: \(headers) as HTTPHeaders,
                     body: \(encoder).encode(ret)
                 )
                 }
