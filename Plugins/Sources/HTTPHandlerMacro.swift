@@ -44,6 +44,17 @@ public enum HTTPHandlerMacro: MemberMacro {
         let memberList = declaration.memberBlock.members
 
         var routes = memberList.compactMap { member -> RouteDecl? in
+            if let property = PropertyDecl.make(from: member),
+               let routeAtt = property.attribute(name: "HTTPRoute") {
+                return RouteDecl(
+                    route: routeAtt.labelExpressions[0].expression,
+                    statusCode: ".ok",
+                    headers: "[:]",
+                    target: .property(property),
+                    isJSON: false
+                )
+            }
+
             guard let funcDecl = FunctionDecl.make(from: member),
                   let routeAtt = funcDecl.attribute(name: "HTTPRoute") ?? funcDecl.attribute(name: "JSONRoute") else {
                 return nil
@@ -56,7 +67,7 @@ public enum HTTPHandlerMacro: MemberMacro {
                 route: routeAtt.labelExpressions[0].expression,
                 statusCode: routeAtt.expression(name: "statusCode")?.expression ?? ".ok",
                 headers: routeAtt.expression(name: "headers")?.expression ?? defaultHeaders,
-                funcDecl: funcDecl,
+                target: .function(funcDecl),
                 isJSON: isJSON,
                 encoder: routeAtt.expression(name: "encoder").map { "with: \($0.expression)" }
                     ?? routeAtt.expression(name: "coding").map { "coding: \($0.expression)" },
@@ -133,7 +144,7 @@ private extension HTTPHandlerMacro {
         var route: String
         var statusCode: String
         var headers: String
-        var funcDecl: FunctionDecl
+        var target: Target
         var isJSON: Bool
         /// The argument that passes the route's encoder, if it has one, such as `with: .sharedJSON`.
         var encoder: String?
@@ -144,6 +155,13 @@ private extension HTTPHandlerMacro {
 
         static let cacheName = "__httpHandlerRoutes"
 
+        enum Target {
+            /// A function that handles the route's requests.
+            case function(FunctionDecl)
+            /// A property whose `HTTPHandler` handles the route's requests.
+            case property(PropertyDecl)
+        }
+
         var routeInitSyntax: String {
             "HTTPRoute(\"\(route)\")"
         }
@@ -152,7 +170,7 @@ private extension HTTPHandlerMacro {
             isCached ? "Self.\(Self.cacheName)[\(idx)]" : routeInitSyntax
         }
 
-        var roles: [FunctionDecl.Parameter.Role] {
+        func roles(_ funcDecl: FunctionDecl) -> [FunctionDecl.Parameter.Role] {
             funcDecl.parameterRoles(
                 route: RouteParameters(route: route),
                 attribute: isJSON ? "JSONRoute" : "HTTPRoute",
@@ -161,8 +179,32 @@ private extension HTTPHandlerMacro {
         }
 
         var routeSyntax: String {
-            let statements = bodyStatements.joined(separator: "\n")
-            if roles.contains(.request) {
+            switch target {
+            case .function(let funcDecl):
+                functionRouteSyntax(funcDecl)
+            case .property(let property):
+                propertyRouteSyntax(property)
+            }
+        }
+
+        func propertyRouteSyntax(_ property: PropertyDecl) -> String {
+            let handler = (property.isStatic ? "Self." : "self.") + property.name
+            // HTTPUnhandledError moves on to the next route, as it does in RoutedHTTPHandler
+            return """
+            do {
+            if let __response\(idx) = try await RoutedHTTPHandler.handleMatchedRequest(__matcher, to: \(routeExpression), handler: { request in
+            try await \(handler).handleRequest(request)
+            }) {
+            return __response\(idx)
+            }
+            } catch is HTTPUnhandledError {
+            }
+            """
+        }
+
+        func functionRouteSyntax(_ funcDecl: FunctionDecl) -> String {
+            let statements = bodyStatements(funcDecl).joined(separator: "\n")
+            if roles(funcDecl).contains(.request) {
                 // sets the request's routeParameters while the function runs
                 return """
                 if let __response\(idx) = try await RoutedHTTPHandler.handleMatchedRequest(__matcher, to: \(routeExpression), handler: { request in
@@ -180,8 +222,9 @@ private extension HTTPHandlerMacro {
             }
         }
 
-        var bodyStatements: [String] {
+        func bodyStatements(_ funcDecl: FunctionDecl) -> [String] {
             var lines = [String]()
+            let roles = roles(funcDecl)
             let parameters = zip(funcDecl.parameters, roles)
 
             if roles.contains(.routeParameter) {
@@ -198,7 +241,7 @@ private extension HTTPHandlerMacro {
                 """)
             }
 
-            let call = funcCallSyntax(parameters.map { $0 })
+            let call = funcCallSyntax(funcDecl, parameters.map { $0 })
             if funcDecl.returnType.isVoid {
                 lines.append(call)
                 lines.append("return HTTPResponse(statusCode: \(statusCode), headers: \(headers) as HTTPHeaders)")
@@ -217,7 +260,10 @@ private extension HTTPHandlerMacro {
             return lines
         }
 
-        func funcCallSyntax(_ parameters: [(FunctionDecl.Parameter, FunctionDecl.Parameter.Role)]) -> String {
+        func funcCallSyntax(
+            _ funcDecl: FunctionDecl,
+            _ parameters: [(FunctionDecl.Parameter, FunctionDecl.Parameter.Role)]
+        ) -> String {
             var call = ""
             if funcDecl.effects.contains(.throws) {
                 call += "try "
