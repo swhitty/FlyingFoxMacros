@@ -48,6 +48,6 @@ public macro JSONRoute(
     decoder: JSONDecoder = JSONDecoder()
 ) = #externalMacro(module: "Plugins", type: "JSONRouteMacro")
 
-@attached(member, names: named(performAction), named(Action), named(handleRequest))
+@attached(member, names: named(performAction), named(Action), named(handleRequest), named(__httpHandlerRoutes))
 @attached(extension, conformances: HTTPHandler, Sendable)
 public macro HTTPHandler() = #externalMacro(module: "Plugins", type: "HTTPHandlerMacro")
