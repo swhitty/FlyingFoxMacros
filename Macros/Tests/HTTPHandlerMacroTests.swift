@@ -77,6 +77,65 @@ struct HTTPHandlerMacroTests {
             ]
         )
     }
+
+    @Test
+    func routesAreParsedOnce() {
+        #expect(MacroHandler.cachedRouteCount == 10)
+    }
+
+    @Test
+    func genericHandler() async throws {
+        let handler = GenericHandler<Int>()
+        #expect(
+            try await handler.handleRequest(.make(path: "/generic")).statusCode == .accepted
+        )
+        await #expect(throws: HTTPUnhandledError.self) {
+            try await handler.handleRequest(.make(path: "/other"))
+        }
+    }
+
+    @Test
+    func handlerNestedInGenericType() async throws {
+        let handler = Outer<Int>.NestedHandler()
+        #expect(
+            try await handler.handleRequest(.make(path: "/nested")).statusCode == .accepted
+        )
+    }
+
+    @Test
+    func handlerInExtension() async throws {
+        let handler = HTTPHandlerMacroTests.ExtensionHandler()
+        #expect(
+            try await handler.handleRequest(.make(path: "/extension")).statusCode == .accepted
+        )
+    }
+}
+
+@HTTPHandler
+private struct GenericHandler<T> {
+
+    @HTTPRoute("/generic", statusCode: .accepted)
+    func generic() { }
+}
+
+private struct Outer<T> {
+
+    @HTTPHandler
+    struct NestedHandler {
+
+        @HTTPRoute("/nested", statusCode: .accepted)
+        func nested() { }
+    }
+}
+
+extension HTTPHandlerMacroTests {
+
+    @HTTPHandler
+    struct ExtensionHandler {
+
+        @HTTPRoute("/extension", statusCode: .accepted)
+        func ext() { }
+    }
 }
 
 @HTTPHandler
@@ -137,6 +196,10 @@ private struct MacroHandler {
     }
 
     typealias Chips = Fish
+}
+
+private extension MacroHandler {
+    static var cachedRouteCount: Int { __httpHandlerRoutes.count }
 }
 
 private extension HTTPResponse {

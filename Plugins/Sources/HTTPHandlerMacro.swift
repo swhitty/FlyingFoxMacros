@@ -67,8 +67,10 @@ public enum HTTPHandlerMacro: MemberMacro {
             context.diagnoseWarning(for: node, "No HTTPRoute found")
         }
 
+        let cachesRoutes = canStoreStaticProperties(in: declaration, context: context)
         for i in routes.indices {
             routes[i].idx = i
+            routes[i].isCached = cachesRoutes
         }
 
         let routeDecl: DeclSyntax = """
@@ -78,9 +80,19 @@ public enum HTTPHandlerMacro: MemberMacro {
         }
         """
 
-        //
+        guard cachesRoutes, !routes.isEmpty else {
+            return [routeDecl]
+        }
+
+        // Parsed once, rather than for every request
+        let routesDecl: DeclSyntax = """
+        nonisolated private static let \(raw: RouteDecl.cacheName): [HTTPRoute] = [
+            \(raw: routes.map(\.routeInitSyntax).joined(separator: ",\n"))
+        ]
+        """
 
         return [
+            routesDecl,
             routeDecl
         ]
     }
@@ -99,6 +111,21 @@ extension HTTPHandlerMacro: ExtensionMacro {
 }
 
 private extension HTTPHandlerMacro {
+
+    /// Static stored properties aren't supported in generic types, or in types nested in one.
+    /// An extension's type may be generic, so routes inside one aren't cached.
+    static func canStoreStaticProperties(
+        in declaration: some DeclGroupSyntax,
+        context: some MacroExpansionContext
+    ) -> Bool {
+        guard !Syntax(declaration).isGenericContext else { return false }
+#if canImport(SwiftSyntax600)
+        return !context.lexicalContext.contains(where: \.isGenericContext)
+#else
+        return false
+#endif
+    }
+
     struct RouteDecl {
         var route: String
         var statusCode: String
@@ -108,6 +135,17 @@ private extension HTTPHandlerMacro {
         var encoder: String
         var decoder: String
         var idx: Int = 0
+        var isCached: Bool = false
+
+        static let cacheName = "__httpHandlerRoutes"
+
+        var routeInitSyntax: String {
+            "HTTPRoute(\"\(route)\")"
+        }
+
+        var routeExpression: String {
+            isCached ? "Self.\(Self.cacheName)[\(idx)]" : routeInitSyntax
+        }
 
         var routeSyntax: String {
             if isJSON {
@@ -124,7 +162,7 @@ private extension HTTPHandlerMacro {
         var httpRouteSyntax: String {
             if funcDecl.returnType.isVoid {
                 """
-                let \(responseVar) = try await RoutedHTTPHandler.handleMatchedRequest(request, to: HTTPRoute("\(route)")) { _ in
+                let \(responseVar) = try await RoutedHTTPHandler.handleMatchedRequest(request, to: \(routeExpression)) { _ in
                     \(funcCallSyntax)
                     return HTTPResponse(statusCode: \(statusCode), headers: \(headers) as HTTPHeaders)
                 }
@@ -134,7 +172,7 @@ private extension HTTPHandlerMacro {
                 """
             } else {
                 """
-                let \(responseVar) = try await RoutedHTTPHandler.handleMatchedRequest(request, to: HTTPRoute("\(route)")) { _ in
+                let \(responseVar) = try await RoutedHTTPHandler.handleMatchedRequest(request, to: \(routeExpression)) { _ in
                     return \(funcCallSyntax)
                 }
                 if let \(responseVar) {
@@ -156,14 +194,14 @@ private extension HTTPHandlerMacro {
         var jsonRouteSyntax: String {
             if funcDecl.returnType.isVoid {
                 """
-                if await HTTPRoute("\(route)") ~= request {
+                if await \(routeExpression) ~= request {
                 \(jsonBodyDecodeSyntax)\(funcCallSyntax)
                 return HTTPResponse(statusCode: \(statusCode), headers: \(headers) as HTTPHeaders)
                 }
                 """
             } else {
                 """
-                if await HTTPRoute("\(route)") ~= request {
+                if await \(routeExpression) ~= request {
                 \(jsonBodyDecodeSyntax)
                 let ret = \(funcCallSyntax)
                 return try HTTPResponse(
@@ -192,6 +230,16 @@ private extension HTTPHandlerMacro {
             call += ")"
             return call
         }
+    }
+}
+
+private extension Syntax {
+
+    var isGenericContext: Bool {
+        if self.is(ExtensionDeclSyntax.self) {
+            return true
+        }
+        return self.asProtocol((any WithGenericParametersSyntax).self)?.genericParameterClause != nil
     }
 }
 
