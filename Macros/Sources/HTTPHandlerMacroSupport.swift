@@ -31,6 +31,10 @@
 
 
 import FlyingFox
+import Foundation
+#if canImport(Combine)
+import Combine
+#endif
 
 /// Called by the code that `@HTTPHandler` generates. Not for use elsewhere.
 public enum _HTTPHandlerMacroSupport {
@@ -47,5 +51,49 @@ public enum _HTTPHandlerMacroSupport {
             throw HTTPUnhandledError()
         }
         return try T(parameter: value)
+    }
+
+    /// Encodes a route's returned value for its response body.
+    public static func encode<Encoder: TopLevelEncoder>(
+        _ value: some Encodable,
+        with encoder: Encoder
+    ) throws -> Data where Encoder.Output == Data {
+        try encoder.encode(value)
+    }
+
+    /// Encodes a route's returned value as JSON.
+    public static func encode(_ value: some Encodable) throws -> Data {
+        try JSONEncoder().encode(value)
+    }
+
+    /// Decodes a route's parameter from the request body.
+    public static func decode<T: Decodable, Decoder: TopLevelDecoder>(
+        _ type: T.Type,
+        from request: HTTPRequest,
+        with decoder: Decoder
+    ) async throws -> T where Decoder.Input == Data {
+        try await decoder.decode(type, from: request.bodyData)
+    }
+
+    /// Decodes a route's parameter from the JSON request body.
+    public static func decode<T: Decodable>(_ type: T.Type, from request: HTTPRequest) async throws -> T {
+        try await JSONDecoder().decode(type, from: request.bodyData)
+    }
+
+    /// Encodes a route's returned value with the coder that also decodes its body.
+    public static func encode<Coder: TopLevelEncoder & TopLevelDecoder>(
+        _ value: some Encodable,
+        coding coder: Coder
+    ) throws -> Data where Coder.Output == Data {
+        try coder.encode(value)
+    }
+
+    /// Decodes a route's parameter with the coder that also encodes its returned value.
+    public static func decode<T: Decodable, Coder: TopLevelEncoder & TopLevelDecoder>(
+        _ type: T.Type,
+        from request: HTTPRequest,
+        coding coder: Coder
+    ) async throws -> T where Coder.Input == Data {
+        try await coder.decode(type, from: request.bodyData)
     }
 }
