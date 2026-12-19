@@ -77,6 +77,7 @@ public enum HTTPHandlerMacro: MemberMacro {
 
         let routeDecl: DeclSyntax = """
         func handleRequest(_ request: HTTPRequest) async throws -> HTTPResponse {
+            \(raw: routes.isEmpty ? "" : "let __matcher = HTTPRouteMatcher(request)")
             \(raw: routes.map(\.routeSyntax).joined(separator: "\n"))
             throw HTTPUnhandledError()
         }
@@ -164,7 +165,7 @@ private extension HTTPHandlerMacro {
             if roles.contains(.request) {
                 // sets the request's routeParameters while the function runs
                 return """
-                if let __response\(idx) = try await RoutedHTTPHandler.handleMatchedRequest(request, to: \(routeExpression), handler: { request in
+                if let __response\(idx) = try await RoutedHTTPHandler.handleMatchedRequest(__matcher, to: \(routeExpression), handler: { request in
                 \(statements)
                 }) {
                 return __response\(idx)
@@ -172,7 +173,7 @@ private extension HTTPHandlerMacro {
                 """
             } else {
                 return """
-                if await \(routeExpression) ~= request {
+                if await __matcher.matches(\(routeExpression)) {
                 \(statements)
                 }
                 """
@@ -184,7 +185,7 @@ private extension HTTPHandlerMacro {
             let parameters = zip(funcDecl.parameters, roles)
 
             if roles.contains(.routeParameter) {
-                lines.append("let __parameters = \(routeExpression).extractParameters(from: request)")
+                lines.append("let __parameters = __matcher.parameters(of: \(routeExpression))")
             }
             for (parameter, role) in parameters where role == .routeParameter {
                 lines.append("""
